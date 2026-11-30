@@ -14,7 +14,7 @@ class AttemptInput(BaseModel):
     assisted: StrictBool
 
 
-def create_app(store: SessionStore):
+def create_app(store: SessionStore, generator=None):
     app = FastAPI(title="Adaptive Tutor Research API")
 
     def session(key):
@@ -55,7 +55,7 @@ def create_app(store: SessionStore):
         learner = session(key)
         intervention = learner.intervention(e.skill)
         return {"intervention": intervention.value,
-                "message": tutor_message(e, intervention),
+                "message": tutor_message(e, intervention, generator),
                 "state": asdict(learner.state(e.skill))}
 
     return app
