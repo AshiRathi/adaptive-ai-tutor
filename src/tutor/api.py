@@ -6,11 +6,19 @@ from .store import SessionStore
 from .session import Attempt
 from .exercises import EXERCISES
 from .generation import tutor_message
+from .assessment import CASES, grade_outputs
+from typing import Any
+from pydantic import Field
 
 
 class AttemptInput(BaseModel):
     exercise: str
     correct: StrictBool
+    assisted: StrictBool
+
+
+class OutputInput(BaseModel):
+    outputs: list[Any] = Field(max_length=32)
     assisted: StrictBool
 
 
@@ -57,5 +65,21 @@ def create_app(store: SessionStore, generator=None):
         return {"intervention": intervention.value,
                 "message": tutor_message(e, intervention, generator),
                 "state": asdict(learner.state(e.skill))}
+
+    @app.get("/exercises/{exercise_key}/cases")
+    def cases(exercise_key: str):
+        exercise(exercise_key)
+        return {"inputs": [case.inputs for case in CASES[exercise_key]]}
+
+    @app.post("/sessions/{key}/assessment/{exercise_key}")
+    def assess(key: str, exercise_key: str, body: OutputInput):
+        e = exercise(exercise_key)
+        session(key)
+        try:
+            result = grade_outputs(exercise_key, body.outputs)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        store.append(key, Attempt(e.skill, result["correct"], body.assisted))
+        return {**result, "state": asdict(session(key).state(e.skill))}
 
     return app
